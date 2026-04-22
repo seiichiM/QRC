@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRコード生成ツール</title>
+    <!-- Tailwind CSS (デザイン用) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QRious (QRコードを生成するライブラリ) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; }
+        /* カラーピッカーの見た目を少し綺麗にする */
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: 1px solid #e2e8f0; border-radius: 4px; }
+    </style>
+
+    <!-- PWA Settings -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('service-worker.js');
+        }
+    </script>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col items-center justify-center p-4 md:p-8">
+
+    <div class="max-w-4xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row">
+        
+        <!-- 左側：入力・設定エリア -->
+        <div class="w-full md:w-1/2 p-6 md:p-8 bg-gray-50 border-b md:border-b-0 md:border-r border-gray-200">
+            <h1 class="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                </svg>
+                QRコードジェネレーター
+            </h1>
+
+            <div class="space-y-5">
+                <!-- テキスト入力 -->
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">URL または テキスト</label>
+                    <textarea id="textInput" rows="3" placeholder="https://example.com" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none transition resize-none"></textarea>
+                </div>
+
+                <!-- サイズ設定 -->
+                <div>
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-sm font-semibold text-gray-700">画像サイズ</label>
+                        <span id="sizeValue" class="text-xs font-mono bg-gray-200 px-2 py-1 rounded text-gray-600">250px</span>
+                    </div>
+                    <input type="range" id="sizeInput" min="100" max="500" step="10" value="250" class="w-full accent-blue-500 cursor-pointer">
+                </div>
+
+                <!-- カラー設定 -->
+                <div class="flex gap-6">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">QRコードの色</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="fgColorInput" value="#000000">
+                            <span class="text-sm text-gray-500 font-mono uppercase" id="fgColorHex">#000000</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">背景色</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="bgColorInput" value="#ffffff">
+                            <span class="text-sm text-gray-500 font-mono uppercase" id="bgColorHex">#FFFFFF</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：プレビュー・ダウンロードエリア -->
+        <div class="w-full md:w-1/2 p-6 md:p-8 flex flex-col items-center justify-center bg-white relative">
+            <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-6 absolute top-8">プレビュー</h2>
+            
+            <!-- キャンバス（ここにQRコードが描画されます） -->
+            <div class="bg-gray-100 p-4 rounded-xl shadow-inner mb-6 mt-8 flex items-center justify-center overflow-hidden" style="min-width: 282px; min-height: 282px;">
+                <canvas id="qrCanvas" class="shadow-sm rounded bg-white transition-all"></canvas>
+            </div>
+
+            <!-- ダウンロードボタン -->
+            <button onclick="downloadQR()" class="w-full max-w-[280px] bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                画像をダウンロード (PNG)
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // DOM要素の取得
+        const textInput = document.getElementById('textInput');
+        const sizeInput = document.getElementById('sizeInput');
+        const sizeValue = document.getElementById('sizeValue');
+        const fgColorInput = document.getElementById('fgColorInput');
+        const bgColorInput = document.getElementById('bgColorInput');
+        const fgColorHex = document.getElementById('fgColorHex');
+        const bgColorHex = document.getElementById('bgColorHex');
+        const canvas = document.getElementById('qrCanvas');
+
+        // デフォルトのテキスト
+        const defaultText = "https://example.com";
+
+        // QRiousの初期化（QRコード生成器）
+        const qr = new QRious({
+            element: canvas,
+            value: defaultText,
+            size: 250,
+            background: '#ffffff',
+            foreground: '#000000',
+            level: 'H' // エラー訂正レベル(High)
+        });
+
+        // ----------------------------------------------------
+        // QRコードを更新する関数
+        // ----------------------------------------------------
+        function generateQR() {
+            // 入力が空の場合はデフォルトテキストを使用
+            const text = textInput.value.trim() || defaultText;
+            const size = parseInt(sizeInput.value);
+            const fgColor = fgColorInput.value;
+            const bgColor = bgColorInput.value;
+
+            // QRコードのパラメータを更新して再描画
+            qr.set({
+                value: text,
+                size: size,
+                background: bgColor,
+                foreground: fgColor
+            });
+
+            // ラベルの表示を更新
+            sizeValue.textContent = size + 'px';
+            fgColorHex.textContent = fgColor;
+            bgColorHex.textContent = bgColor;
+        }
+
+        // イベントリスナーの設定（入力や変更があるたびに自動更新）
+        textInput.addEventListener('input', generateQR);
+        sizeInput.addEventListener('input', generateQR);
+        fgColorInput.addEventListener('input', generateQR);
+        bgColorInput.addEventListener('input', generateQR);
+
+        // ----------------------------------------------------
+        // 画像をダウンロードする関数
+        // ----------------------------------------------------
+        function downloadQR() {
+            // キャンバスの画像をDataURL（Base64）として取得
+            const url = canvas.toDataURL("image/png");
+            
+            // aタグを動的に作ってクリックさせることでダウンロードをトリガー
+            const link = document.createElement('a');
+            link.href = url;
+            
+            // ファイル名を設定（現在時刻を付与）
+            const date = new Date();
+            const timeStr = date.toISOString().replace(/[:.]/g, '-').substring(0, 19);
+            link.download = `qrcode_${timeStr}.png`;
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // 初期表示のために1回実行しておく
+        textInput.value = defaultText;
+        generateQR();
+    </script>
+</body>
+</html>
